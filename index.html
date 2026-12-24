@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강동성심병원 원무팀 모임</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f4f7fb;color:#17233b}
+  header{background:linear-gradient(135deg,#0b3d91,#1565c0);color:#fff;padding:28px 18px}
+  header h1{margin:0;font-size:28px} header p{margin:6px 0 0;opacity:.9}
+  main{max-width:980px;margin:0 auto;padding:18px}
+  .card{background:#fff;border:1px solid #dbe5f3;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 4px 18px rgba(11,61,145,.06)}
+  input,textarea,select,button{font:inherit} input,textarea,select{width:100%;padding:11px 12px;border:1px solid #cbd8ea;border-radius:10px;margin:6px 0;background:#fff}
+  button{border:0;border-radius:10px;padding:11px 16px;background:#1565c0;color:#fff;font-weight:700;cursor:pointer}
+  button.secondary{background:#e8f0fb;color:#0b3d91} button.danger{background:#fdecec;color:#b3261e}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px} @media(max-width:640px){.row{grid-template-columns:1fr}}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.tabs button{background:#e8f0fb;color:#0b3d91}.tabs button.active{background:#1565c0;color:#fff}
+  .item{border-top:1px solid #eef2f8;padding:12px 0}.muted{color:#68758c;font-size:14px}.hidden{display:none}
+  .badge{display:inline-block;background:#e8f0fb;color:#0b3d91;border-radius:999px;padding:2px 9px;font-size:13px;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>강동성심병원 원무팀 모임</h1><p>모임 일정 · 투표 · 장소 · 정산 · 친목 게시판</p></header>
+<main>
+  <section id="login" class="card">
+    <h2>입장하기</h2>
+    <p class="muted">이름과 공용 비밀번호를 입력해 주세요.</p>
+    <input id="loginName" placeholder="이름">
+    <input id="loginPassword" type="password" placeholder="공용 비밀번호">
+    <button id="loginBtn">입장하기</button>
+    <p id="loginMsg" class="muted"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="card"><b id="hello"></b> <span class="muted">님으로 입장했어요.</span>
+      <button class="secondary" id="logoutBtn" style="float:right">나가기</button>
+      <p class="muted" id="modeMsg"></p>
+    </div>
+    <nav class="tabs">
+      <button data-tab="meetings" class="active">모임 일정</button>
+      <button data-tab="votes">투표</button>
+      <button data-tab="places">장소</button>
+      <button data-tab="settlements">정산</button>
+      <button data-tab="posts">친목 게시판</button>
+    </nav>
+
+    <section id="tab-meetings" class="card tabpane">
+      <h2>모임 일정</h2>
+      <div class="row"><input id="meetingTitle" placeholder="모임 이름"><input id="meetingAt" type="datetime-local"></div>
+      <input id="meetingPlace" placeholder="장소"><textarea id="meetingMemo" placeholder="메모"></textarea>
+      <button data-add="meetings">일정 등록</button><div id="list-meetings"></div>
+    </section>
+
+    <section id="tab-votes" class="card tabpane hidden">
+      <h2>투표</h2>
+      <input id="voteTitle" placeholder="투표 제목">
+      <textarea id="voteOptions" placeholder="선택지를 한 줄에 하나씩 입력"></textarea>
+      <button data-add="votes">투표 등록</button><div id="list-votes"></div>
+    </section>
+
+    <section id="tab-places" class="card tabpane hidden">
+      <h2>장소 후보</h2>
+      <div class="row"><input id="placeName" placeholder="장소 이름"><input id="placeArea" placeholder="지역/주소"></div>
+      <textarea id="placeMemo" placeholder="메모, 예약 가능 인원 등"></textarea>
+      <button data-add="places">장소 등록</button><div id="list-places"></div>
+    </section>
+
+    <section id="tab-settlements" class="card tabpane hidden">
+      <h2>정산</h2>
+      <div class="row"><input id="settlementTitle" placeholder="정산 이름"><input id="settlementAmount" type="number" placeholder="총금액"></div>
+      <div class="row"><input id="settlementPeople" type="number" placeholder="인원수"><input id="settlementPayer" placeholder="결제한 사람"></div>
+      <textarea id="settlementMemo" placeholder="메모"></textarea>
+      <button data-add="settlements">정산 등록</button><div id="list-settlements"></div>
+    </section>
+
+    <section id="tab-posts" class="card tabpane hidden">
+      <h2>친목 게시판</h2>
+      <input id="postTitle" placeholder="제목"><textarea id="postBody" placeholder="내용"></textarea>
+      <button data-add="posts">글 등록</button><div id="list-posts"></div>
+    </section>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===== 여기 3개만 바꾸면 됩니다 =====
+const SUPABASE_URL = "https://xgvtuuagjitmxfrykofl.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_8dPJkrsKNlcTtOaYLipuKQ_uyh9FzxY";
+const SHARED_PASSWORD = "여기에_공용비밀번호";
+// =================================
+
+const configured = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY.length > 30;
+const db = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+let myName = localStorage.getItem("weonmu_name") || "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function localData(table){ return JSON.parse(localStorage.getItem("weonmu_"+table) || "[]"); }
+function saveLocal(table, rows){ localStorage.setItem("weonmu_"+table, JSON.stringify(rows)); }
+
+async function listRows(table){
+  if(!db) return localData(table);
+  const {data, error} = await db.from(table).select("*").order("created_at", {ascending:false});
+  if(error){ alert("불러오기 실패: " + error.message); return []; }
+  return data;
+}
+async function addRow(table, row){
+  row.author = myName;
+  if(!db){ const rows=localData(table); rows.unshift({id:Date.now(), created_at:new Date().toISOString(), ...row}); saveLocal(table, rows); return; }
+  const {error} = await db.from(table).insert(row);
+  if(error) alert("등록 실패: " + error.message);
+}
+async function deleteRow(table, id){
+  if(!confirm("삭제할까요?")) return;
+  if(!db){ saveLocal(table, localData(table).filter(r=>String(r.id)!==String(id))); }
+  else { const {error}=await db.from(table).delete().eq("id", id); if(error) alert(error.message); }
+  renderAll();
+}
+
+function itemHtml(table, r, title, body){
+  return `<div class="item"><b>${esc(title)}</b> <span class="badge">${esc(r.author||"")}</span>
+  <div>${body}</div><div class="muted">${new Date(r.created_at).toLocaleString("ko-KR")}</div>
+  <button class="danger" onclick="deleteRow('${table}','${r.id}')">삭제</button></div>`;
+}
+
+async function renderAll(){
+  const meetings=await listRows("meetings");
+  $("list-meetings").innerHTML = meetings.map(r=>itemHtml("meetings",r,r.title,
+    `${r.meeting_at?esc(new Date(r.meeting_at).toLocaleString("ko-KR")):""}<br>${esc(r.place||"")}<br>${esc(r.memo||"")}`)).join("") || "<p class='muted'>아직 일정이 없어요.</p>";
+
+  const votes=await listRows("votes");
+  const responses=await listRows("vote_responses");
+  $("list-votes").innerHTML = votes.map(v=>{
+    const opts=(v.options||[]).map(o=>{
+      const count=responses.filter(r=>String(r.vote_id)===String(v.id)&&r.choice===o).length;
+      return `<button class="secondary" onclick="castVote('${v.id}','${esc(o).replaceAll("'","")}')">${esc(o)} (${count})</button>`;
+    }).join(" ");
+    return itemHtml("votes",v,v.title,opts);
+  }).join("") || "<p class='muted'>아직 투표가 없어요.</p>";
+
+  const places=await listRows("places");
+  $("list-places").innerHTML = places.map(r=>itemHtml("places",r,r.name,`${esc(r.area||"")}<br>${esc(r.memo||"")}`)).join("") || "<p class='muted'>아직 장소가 없어요.</p>";
+
+  const settlements=await listRows("settlements");
+  $("list-settlements").innerHTML = settlements.map(r=>{
+    const per = r.people ? Math.ceil(Number(r.amount)/Number(r.people)) : 0;
+    return itemHtml("settlements",r,r.title,`총 ${Number(r.amount||0).toLocaleString()}원 · ${esc(r.people||"")}명 · 1인 ${per.toLocaleString()}원<br>결제: ${esc(r.payer||"")}<br>${esc(r.memo||"")}`);
+  }).join("") || "<p class='muted'>아직 정산이 없어요.</p>";
+
+  const posts=await listRows("posts");
+  $("list-posts").innerHTML = posts.map(r=>itemHtml("posts",r,r.title,esc(r.body||"").replaceAll("\n","<br>"))).join("") || "<p class='muted'>아직 글이 없어요.</p>";
+}
+
+async function castVote(voteId, choice){
+  await addRow("vote_responses", {vote_id: isNaN(Number(voteId)) ? voteId : Number(voteId), choice});
+  renderAll();
+}
+window.deleteRow=deleteRow; window.castVote=castVote;
+
+document.querySelectorAll("[data-tab]").forEach(btn=>btn.onclick=()=>{
+  document.querySelectorAll("[data-tab]").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  document.querySelectorAll(".tabpane").forEach(p=>p.classList.add("hidden"));
+  $("tab-"+btn.dataset.tab).classList.remove("hidden");
+});
+
+document.querySelectorAll("[data-add]").forEach(btn=>btn.onclick=async()=>{
+  const t=btn.dataset.add;
+  if(t==="meetings") await addRow(t,{title:$("meetingTitle").value,meeting_at:$("meetingAt").value||null,place:$("meetingPlace").value,memo:$("meetingMemo").value});
+  if(t==="votes") await addRow(t,{title:$("voteTitle").value,options:$("voteOptions").value.split("\n").map(s=>s.trim()).filter(Boolean)});
+  if(t==="places") await addRow(t,{name:$("placeName").value,area:$("placeArea").value,memo:$("placeMemo").value});
+  if(t==="settlements") await addRow(t,{title:$("settlementTitle").value,amount:Number($("settlementAmount").value||0),people:Number($("settlementPeople").value||0),payer:$("settlementPayer").value,memo:$("settlementMemo").value});
+  if(t==="posts") await addRow(t,{title:$("postTitle").value,body:$("postBody").value});
+  renderAll();
+});
+
+function enter(){
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("hello").textContent=myName;
+  $("modeMsg").textContent = db ? "데이터베이스 연결됨: 팀원들과 같이 저장돼요." : "미리보기 모드: 아직 데이터베이스 연결 전이라 내 브라우저에만 저장돼요.";
+  renderAll();
+}
+$("loginBtn").onclick=()=>{
+  const name=$("loginName").value.trim();
+  if(!name){ $("loginMsg").textContent="이름을 입력해 주세요."; return; }
+  if($("loginPassword").value !== SHARED_PASSWORD){ $("loginMsg").textContent="공용 비밀번호가 달라요."; return; }
+  myName=name; localStorage.setItem("weonmu_name",name); enter();
+};
+$("logoutBtn").onclick=()=>location.reload();
+if(myName) $("loginName").value=myName;
+</script>
+</body>
+</html>
