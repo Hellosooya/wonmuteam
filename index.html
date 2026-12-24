@@ -42,6 +42,7 @@
       <button data-tab="places">장소</button>
       <button data-tab="settlements">정산</button>
       <button data-tab="posts">친목 게시판</button>
+      <button data-tab="members">회원 명부</button>
     </nav>
 
     <section id="tab-meetings" class="card tabpane">
@@ -78,6 +79,16 @@
       <input id="postTitle" placeholder="제목"><textarea id="postBody" placeholder="내용"></textarea>
       <button data-add="posts">글 등록</button><div id="list-posts"></div>
     </section>
+
+    <section id="tab-members" class="card tabpane hidden">
+      <h2>회원 명부</h2>
+      <p class="muted">명부에 있는 이름만 입장할 수 있어요. 명부가 비어 있으면 누구나 입장할 수 있으니, 처음에는 관리자 이름부터 등록해 주세요.</p>
+      <div class="row"><input id="memberName" placeholder="이름"><input id="memberRole" placeholder="역할 예: 회장, 총무, 회원"></div>
+      <textarea id="memberMemo" placeholder="메모"></textarea>
+      <button data-add="members">회원 등록</button>
+      <input id="memberSearch" placeholder="이름 검색" oninput="renderAll()">
+      <div id="list-members"></div>
+    </section>
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -85,7 +96,7 @@
 // ===== 여기 3개만 바꾸면 됩니다 =====
 const SUPABASE_URL = "https://xgvtuuagjitmxfrykofl.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_8dPJkrsKNlcTtOaYLipuKQ_uyh9FzxY";
-const SHARED_PASSWORD = "1324";
+const SHARED_PASSWORD = "여기에_공용비밀번호";
 // =================================
 
 const configured = SUPABASE_URL.startsWith("https://") && SUPABASE_ANON_KEY.length > 30;
@@ -148,6 +159,11 @@ async function renderAll(){
 
   const posts=await listRows("posts");
   $("list-posts").innerHTML = posts.map(r=>itemHtml("posts",r,r.title,esc(r.body||"").replaceAll("\n","<br>"))).join("") || "<p class='muted'>아직 글이 없어요.</p>";
+
+  const members=await listRows("members");
+  const q=($("memberSearch")?.value||"").trim();
+  const shown=q ? members.filter(r=>String(r.name||"").includes(q)) : members;
+  $("list-members").innerHTML = `<p class="muted">총 ${members.length}명</p>` + (shown.map(r=>itemHtml("members",r,r.name,`${esc(r.role||"")}<br>${esc(r.memo||"")}`)).join("") || "<p class='muted'>아직 회원이 없어요.</p>");
 }
 
 async function castVote(voteId, choice){
@@ -170,6 +186,7 @@ document.querySelectorAll("[data-add]").forEach(btn=>btn.onclick=async()=>{
   if(t==="places") await addRow(t,{name:$("placeName").value,area:$("placeArea").value,memo:$("placeMemo").value});
   if(t==="settlements") await addRow(t,{title:$("settlementTitle").value,amount:Number($("settlementAmount").value||0),people:Number($("settlementPeople").value||0),payer:$("settlementPayer").value,memo:$("settlementMemo").value});
   if(t==="posts") await addRow(t,{title:$("postTitle").value,body:$("postBody").value});
+  if(t==="members") await addRow(t,{name:$("memberName").value.trim(),role:$("memberRole").value,memo:$("memberMemo").value});
   renderAll();
 });
 
@@ -179,10 +196,16 @@ function enter(){
   $("modeMsg").textContent = db ? "데이터베이스 연결됨: 팀원들과 같이 저장돼요." : "미리보기 모드: 아직 데이터베이스 연결 전이라 내 브라우저에만 저장돼요.";
   renderAll();
 }
-$("loginBtn").onclick=()=>{
+$("loginBtn").onclick=async()=>{
   const name=$("loginName").value.trim();
   if(!name){ $("loginMsg").textContent="이름을 입력해 주세요."; return; }
   if($("loginPassword").value !== SHARED_PASSWORD){ $("loginMsg").textContent="공용 비밀번호가 달라요."; return; }
+  if(db){
+    const members=await listRows("members");
+    if(members.length && !members.some(m=>String(m.name).trim()===name)){
+      $("loginMsg").textContent="회원 명부에 없는 이름이에요. 총무에게 문의해 주세요."; return;
+    }
+  }
   myName=name; localStorage.setItem("weonmu_name",name); enter();
 };
 $("logoutBtn").onclick=()=>location.reload();
